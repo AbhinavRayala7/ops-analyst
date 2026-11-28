@@ -132,9 +132,10 @@ async def list_available_tools():
 @app.post("/query", response_model=QueryResponse)
 async def query_dataset(
     request: QueryRequest,
-    x_api_key: Optional[str] = Header(None)
+    x_api_key: Optional[str] = Header(None),
+    api_key: Optional[str] = Header(None)
 ):
-    actual_key = request.api_key or x_api_key
+    actual_key = request.api_key or x_api_key or api_key
     client = get_gemini_client(actual_key)
 
     if not os.path.exists(DATA_FILE):

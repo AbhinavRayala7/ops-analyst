@@ -171,7 +171,7 @@ function App() {
       const res = await fetch(`${BACKEND_URL}/query`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ query: userMessage }),
+        body: JSON.stringify({ query: userMessage, api_key: apiKey }),
       });
 
       if (res.ok) {
