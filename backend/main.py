@@ -67,7 +67,18 @@ async def upload_dataset(
         if ext == ".csv":
             df = pd.read_csv(io.BytesIO(contents))
         elif ext in [".xls", ".xlsx"]:
-            df = pd.read_excel(io.BytesIO(contents))
+            try:
+                df = pd.read_excel(io.BytesIO(contents))
+            except Exception:
+                # Direct fallback parsing using openpyxl to bypass version check
+                import openpyxl
+                wb = openpyxl.load_workbook(io.BytesIO(contents), data_only=True)
+                sheet = wb.active
+                data = list(sheet.iter_rows(values_only=True))
+                if not data:
+                    raise ValueError("Uploaded Excel sheet contains no data.")
+                headers = [str(c) if c is not None else f"col_{i}" for i, c in enumerate(data[0])]
+                df = pd.DataFrame(data[1:], columns=headers)
         else:
             raise HTTPException(status_code=400, detail="Unsupported file format. Please upload a CSV or Excel file.")
         
