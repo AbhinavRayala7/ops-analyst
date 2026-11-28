@@ -215,7 +215,7 @@ function App() {
           </button>
           
           <a 
-            href="https://github.com/AbhinavRayala7/ai_mini-project" 
+            href="https://github.com/AbhinavRayala7/sales-analyst" 
             target="_blank" 
             rel="noopener noreferrer"
             className="github-link"
