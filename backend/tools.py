@@ -22,7 +22,7 @@ def _clean_value(val: Any) -> Any:
     return str(val)
 
 def _clean_records(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [{k: _clean_value(v) for k, v in rec.items()} for rec in records]
+    return [{str(k): _clean_value(v) for k, v in rec.items()} for rec in records]
 
 
 class ToolRegistry:

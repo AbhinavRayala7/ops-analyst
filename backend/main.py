@@ -1,6 +1,7 @@
 import os
 import io
 import sys
+import math
 import json
 import pandas as pd
 from typing import List, Optional, Dict, Any
@@ -9,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import google.generativeai as genai
 
-from tools import registry
+from tools import registry, _clean_records
 from agent import DataAgent
 
 app = FastAPI(title="AI Operations & Sales Analyst Agent Backend")
@@ -82,6 +83,9 @@ async def upload_dataset(
         else:
             raise HTTPException(status_code=400, detail="Unsupported file format. Please upload a CSV or Excel file.")
         
+        # Clean column names to valid strings
+        df.columns = [str(c).strip() if c is not None and not (isinstance(c, float) and math.isnan(c)) else f"col_{i}" for i, c in enumerate(df.columns)]
+        
         # Save as standard CSV
         df.to_csv(DATA_FILE, index=False)
     except Exception as e:
@@ -90,12 +94,14 @@ async def upload_dataset(
     info_buf = io.StringIO()
     df.info(buf=info_buf)
     
+    clean_preview = _clean_records(df.head(3).to_dict(orient="records"))
+    
     return {
         "filename": file.filename,
         "rows": len(df),
-        "columns": list(df.columns),
+        "columns": [str(c) for c in df.columns],
         "schema": info_buf.getvalue(),
-        "preview": df.head(3).to_dict(orient="records")
+        "preview": clean_preview
     }
 
 @app.get("/dataset-info")
@@ -105,11 +111,12 @@ async def get_dataset_info():
     
     try:
         df = pd.read_csv(DATA_FILE)
+        clean_preview = _clean_records(df.head(5).to_dict(orient="records"))
         return {
             "status": "ready",
             "rows": len(df),
-            "columns": list(df.columns),
-            "preview": df.head(5).to_dict(orient="records")
+            "columns": [str(c) for c in df.columns],
+            "preview": clean_preview
         }
     except Exception as e:
         return {"status": "error", "message": str(e)}
