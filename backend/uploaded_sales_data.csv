@@ -1,0 +1,16 @@
+order_id,order_date,region,category,product,units_sold,unit_price,revenue,discount,profit,status,customer_segment
+1001,2025-01-10,North,Technology,Laptop Pro,15,1200,18000,0.05,2700,Completed,Corporate
+1002,2025-01-12,West,Furniture,Ergonomic Chair,40,250,10000,0.10,1500,Completed,Consumer
+1003,2025-01-15,East,Office Supplies,Gel Pens (Box),120,15,1800,0.00,540,Completed,Consumer
+1004,2025-01-18,South,Technology,Wireless Mouse,85,30,2550,0.05,765,Completed,Small Business
+1005,2025-01-22,North,Furniture,Standing Desk,25,450,11250,0.10,2250,Completed,Corporate
+1006,2025-02-01,Central,Technology,4K Monitor,30,350,10500,0.05,2100,Completed,Corporate
+1007,2025-02-05,West,Office Supplies,Heavy Duty Binder,90,12,1080,0.00,324,Completed,Small Business
+1008,2025-02-10,East,Technology,Laptop Pro,10,1200,12000,0.05,1800,Completed,Corporate
+1009,2025-02-14,South,Furniture,Office Sofa,8,800,6400,0.15,960,Completed,Corporate
+1010,2025-02-20,Central,Office Supplies,Copy Paper Case,150,40,6000,0.05,1200,Completed,Corporate
+1011,2025-03-02,North,Technology,USB-C Dock,50,90,4500,0.00,1350,Completed,Small Business
+1012,2025-03-08,West,Furniture,Bookshelf Unit,20,180,3600,0.05,720,Completed,Consumer
+1013,2025-03-15,East,Office Supplies,Desk Organizer,70,25,1750,0.00,525,Completed,Consumer
+1014,2025-03-22,South,Technology,Mechanical Keyboard,45,110,4950,0.10,990,Completed,Consumer
+1015,2025-03-28,Central,Furniture,Ergonomic Chair,35,250,8750,0.10,1312,Completed,Corporate

@@ -5,15 +5,14 @@ import {
   FileSpreadsheet, 
   TrendingUp, 
   Code, 
-  Play, 
   AlertCircle, 
   Loader2, 
   Key, 
-  Github, 
-  ChevronRight, 
-  Layers, 
   Database,
-  BarChart4
+  BarChart4,
+  Wrench,
+  CheckCircle2,
+  Clock
 } from "lucide-react";
 import { 
   ResponsiveContainer, 
@@ -42,9 +41,20 @@ interface ChartDataPoint {
   value: number;
 }
 
+interface ToolTraceStep {
+  step: number;
+  tool: string;
+  arguments: Record<string, any>;
+  status: string;
+  summary: string;
+  result?: any;
+  duration_ms?: number;
+}
+
 interface Message {
   role: "user" | "assistant";
   content: string;
+  execution_trace?: ToolTraceStep[];
   code?: string;
   execution_result?: string;
   chart_data?: ChartDataPoint[];
@@ -62,7 +72,7 @@ function App() {
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
-      content: "Welcome to the AI Sales & Operations Analyst! Upload an operations CSV or Excel file, and I will write Python Pandas scripts to analyze it and build charts for you."
+      content: "Welcome to the AI Sales & Operations Analyst! I am equipped with autonomous data-analysis tools (inspect, aggregate, group, filter, sort, and chart generation). Upload an operations dataset or ask questions to begin!"
     }
   ]);
   const [input, setInput] = useState("");
@@ -123,7 +133,7 @@ function App() {
         const errData = await res.json();
         setUploadStatus(`Error: ${errData.detail || "Upload failed"}`);
       }
-    } catch (err) {
+    } catch {
       setUploadStatus("Connection to backend failed.");
     } finally {
       setIsUploading(false);
@@ -155,6 +165,7 @@ function App() {
         setMessages(prev => [...prev, { 
           role: "assistant", 
           content: data.answer,
+          execution_trace: data.execution_trace || undefined,
           code: data.code,
           execution_result: data.execution_result,
           chart_data: data.chart_data || undefined
@@ -162,7 +173,6 @@ function App() {
         
         if (data.chart_data && data.chart_data.length > 0) {
           setActiveChartData(data.chart_data);
-          // Try to guess best chart type
           if (data.chart_data.length > 10) {
             setActiveChartType("line");
           } else {
@@ -176,7 +186,7 @@ function App() {
           content: `Error: ${errData.detail || "Failed to process query."}` 
         }]);
       }
-    } catch (err) {
+    } catch {
       setMessages(prev => [...prev, { 
         role: "assistant", 
         content: "Error: Could not connect to the data agent backend." 
@@ -192,7 +202,7 @@ function App() {
       <header className="app-header glass-panel">
         <div className="header-logo">
           <TrendingUp className="logo-icon animate-pulse" />
-          <h1>OpsAnalyst <span className="badge">Data Agent</span></h1>
+          <h1>OpsAnalyst <span className="badge">AI Tool Agent</span></h1>
         </div>
         
         <div className="header-actions">
@@ -205,12 +215,15 @@ function App() {
           </button>
           
           <a 
-            href="https://github.com/AbhinavRayala7" 
+            href="https://github.com/AbhinavRayala7/ai_mini-project" 
             target="_blank" 
             rel="noopener noreferrer"
             className="github-link"
+            aria-label="GitHub Repository"
           >
-            <Github size={20} />
+            <svg height="20" width="20" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+            </svg>
           </a>
         </div>
       </header>
@@ -220,11 +233,11 @@ function App() {
         <div className="modal-backdrop">
           <div className="modal-content glass-panel">
             <h3>Configure Google Gemini API Key</h3>
-            <p>Enter your Gemini API key to allow the agent to write python data pipelines for you.</p>
+            <p>Enter your Gemini API key to empower the autonomous agent with LLM tool calling.</p>
             <form onSubmit={handleApiKeySave} className="api-key-form">
               <input 
                 type="password" 
-                placeholder="Enter Gemini API Key (e.g. AIzaSy...)" 
+                placeholder="Enter Gemini API Key (e.g. AIzaSy... or AQ...)" 
                 className="glass-input"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
@@ -249,17 +262,22 @@ function App() {
           </div>
 
           <div 
-            className="upload-dropzone"
+            className={`upload-dropzone ${isUploading ? "uploading-active" : ""}`}
             onClick={() => fileInputRef.current?.click()}
           >
-            <Upload className="upload-icon" size={32} />
-            <p className="upload-prompt">Load CSV/Excel File</p>
-            <span className="upload-subtitle">Drag dataset here to analyze</span>
+            {isUploading ? (
+              <Loader2 className="upload-icon animate-spin" size={32} />
+            ) : (
+              <Upload className="upload-icon" size={32} />
+            )}
+            <p className="upload-prompt">{isUploading ? "Analyzing Dataset..." : "Load CSV/Excel File"}</p>
+            <span className="upload-subtitle">Drag dataset here to inspect</span>
             <input 
               type="file" 
               ref={fileInputRef} 
               className="hidden-file-input" 
               accept=".csv,.xlsx,.xls"
+              disabled={isUploading}
               onChange={handleFileUpload} 
             />
           </div>
@@ -309,32 +327,63 @@ function App() {
                 <div className="message-bubble">
                   <div className="message-content">{msg.content}</div>
                   
-                  {/* Python Code execution panel */}
-                  {msg.code && (
-                    <details className="code-execution-details">
-                      <summary className="code-summary-header">
-                        <Code size={12} />
-                        <span>Generated Python Pipeline</span>
+                  {/* Tool-Calling Execution Trace */}
+                  {msg.execution_trace && msg.execution_trace.length > 0 && (
+                    <details className="agent-trace-details" open>
+                      <summary className="agent-trace-summary">
+                        <Wrench size={13} />
+                        <span>LLM Tool-Calling Trace ({msg.execution_trace.length} tool executions)</span>
                       </summary>
-                      <div className="code-block-wrapper">
-                        <pre><code>{msg.code}</code></pre>
-                        {msg.execution_result && (
-                          <div className="code-output">
-                            <span className="output-label">Console Output:</span>
-                            <pre><code>{msg.execution_result}</code></pre>
+                      
+                      <div className="trace-steps-container">
+                        {msg.execution_trace.map((step) => (
+                          <div key={step.step} className="trace-step-item">
+                            <div className="trace-step-header">
+                              <span className="step-badge">Step {step.step}</span>
+                              <span className="tool-name-badge">
+                                <Code size={11} />
+                                {step.tool}
+                              </span>
+                              <span className={`tool-status-pill ${step.status === "success" ? "status-ok" : "status-err"}`}>
+                                {step.status === "success" ? <CheckCircle2 size={11} /> : <AlertCircle size={11} />}
+                                {step.status}
+                              </span>
+                              {step.duration_ms !== undefined && (
+                                <span className="duration-pill">
+                                  <Clock size={10} />
+                                  {step.duration_ms}ms
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Arguments */}
+                            {Object.keys(step.arguments).length > 0 && (
+                              <div className="trace-args-row">
+                                <span className="args-label">Arguments:</span>
+                                <code className="args-content">
+                                  {JSON.stringify(step.arguments)}
+                                </code>
+                              </div>
+                            )}
+
+                            {/* Result Summary */}
+                            <div className="trace-summary-box">
+                              {step.summary}
+                            </div>
                           </div>
-                        )}
+                        ))}
                       </div>
                     </details>
                   )}
                   
+                  {/* Visualization button */}
                   {msg.chart_data && msg.chart_data.length > 0 && (
                     <button 
                       className="view-sources-btn"
                       onClick={() => setActiveChartData(msg.chart_data || null)}
                     >
                       <BarChart4 size={12} />
-                      Render Visualization ({msg.chart_data.length} pts)
+                      Render Visualization ({msg.chart_data.length} data points)
                     </button>
                   )}
                 </div>
@@ -345,7 +394,7 @@ function App() {
                 <div className="avatar">AI</div>
                 <div className="message-bubble loading-bubble">
                   <Loader2 className="animate-spin" size={18} />
-                  <span>Synthesizing python code & executing query...</span>
+                  <span>Agent selecting tools & executing queries...</span>
                 </div>
               </div>
             )}
@@ -355,7 +404,7 @@ function App() {
           <form onSubmit={handleSendMessage} className="chat-input-bar">
             <input 
               type="text" 
-              placeholder="e.g. Plot total sales grouped by store region..." 
+              placeholder="e.g. Which region generated the highest revenue?" 
               className="glass-input chat-input"
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -378,7 +427,7 @@ function App() {
             {!activeChartData ? (
               <div className="empty-state chart-empty">
                 <TrendingUp size={32} />
-                <p>Ask a question like "Plot revenue monthly" to render dynamic data models here.</p>
+                <p>Ask questions like "Plot total revenue grouped by region" to render charts here.</p>
               </div>
             ) : (
               <div className="active-chart-container">
@@ -440,7 +489,7 @@ function App() {
                 </div>
 
                 <div className="chart-legend">
-                  <span>Data Series: Calculated Value</span>
+                  <span>Data Series: Real Aggregated Metric Values</span>
                 </div>
               </div>
             )}
