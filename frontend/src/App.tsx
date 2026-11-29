@@ -14,7 +14,9 @@ import {
   X,
   ExternalLink,
   Loader2,
-  Layers
+  Layers,
+  Download,
+  Printer
 } from "lucide-react";
 import { 
   ResponsiveContainer, 
@@ -100,6 +102,44 @@ function App() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chartBoxRef = useRef<HTMLDivElement>(null);
+
+  const handleDownloadChart = () => {
+    if (!chartBoxRef.current) return;
+    const svgElem = chartBoxRef.current.querySelector("svg");
+    if (!svgElem) return;
+
+    const svgData = new XMLSerializer().serializeToString(svgElem);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const img = new Image();
+
+    const svgBlob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+
+    img.onload = () => {
+      canvas.width = svgElem.clientWidth || 600;
+      canvas.height = svgElem.clientHeight || 300;
+      if (ctx) {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        const pngUrl = canvas.toDataURL("image/png");
+        const downloadLink = document.createElement("a");
+        downloadLink.href = pngUrl;
+        downloadLink.download = `sales-analyst-chart-${activeChartType}.png`;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        document.body.removeChild(downloadLink);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  };
+
+  const handlePrintChart = () => {
+    window.print();
+  };
 
   useEffect(() => {
     fetchDatasetInfo();
@@ -619,6 +659,26 @@ function App() {
           <div className="section-title">
             <BarChart4 size={18} color="var(--primary)" />
             <h2>Interactive Visualizer</h2>
+            {activeChartData && activeChartData.length > 0 && (
+              <div className="chart-actions-header">
+                <button 
+                  className="chart-action-btn"
+                  onClick={handleDownloadChart}
+                  title="Download PNG image"
+                >
+                  <Download size={14} />
+                  Export
+                </button>
+                <button 
+                  className="chart-action-btn"
+                  onClick={handlePrintChart}
+                  title="Print / Save PDF"
+                >
+                  <Printer size={14} />
+                  Print
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="chart-workspace">
@@ -656,7 +716,7 @@ function App() {
                   </button>
                 </div>
 
-                <div className="chart-render-box">
+                <div className="chart-render-box" ref={chartBoxRef}>
                   <ResponsiveContainer width="100%" height={260}>
                     {activeChartType === "bar" ? (
                       <BarChart data={activeChartData}>
