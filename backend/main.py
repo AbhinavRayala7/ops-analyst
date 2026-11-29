@@ -39,6 +39,8 @@ def get_gemini_client(api_key: Optional[str] = None):
 class QueryRequest(BaseModel):
     query: str
     api_key: Optional[str] = None
+    provider: Optional[str] = "ollama"  # "ollama" (local) or "gemini" (cloud)
+    model: Optional[str] = "llama3.2"
 
 class ToolTraceStep(BaseModel):
     step: int
@@ -135,8 +137,12 @@ async def query_dataset(
     x_api_key: Optional[str] = Header(None),
     api_key: Optional[str] = Header(None)
 ):
-    actual_key = request.api_key or x_api_key or api_key
-    client = get_gemini_client(actual_key)
+    provider = (request.provider or "ollama").lower()
+    client = None
+    
+    if provider == "gemini":
+        actual_key = request.api_key or x_api_key or api_key
+        client = get_gemini_client(actual_key)
 
     if not os.path.exists(DATA_FILE):
         raise HTTPException(status_code=400, detail="No dataset uploaded. Please upload a CSV/Excel file first.")
@@ -149,8 +155,9 @@ async def query_dataset(
     if df.empty:
         raise HTTPException(status_code=400, detail="The uploaded dataset is empty.")
 
-    # Initialize the LLM Tool-Calling Agent
-    agent = DataAgent(client=client, tool_registry=registry, model_name="gemini-3.6-flash")
+    # Initialize the LLM Tool-Calling Agent with requested provider
+    model_name = request.model or ("llama3.2" if provider == "ollama" else "gemini-3.6-flash")
+    agent = DataAgent(client=client, tool_registry=registry, model_name=model_name, provider=provider)
 
     try:
         agent_output = agent.run(query=request.query, df=df)

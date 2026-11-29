@@ -1,6 +1,8 @@
 import time
 import json
 import logging
+import urllib.request
+import urllib.error
 from typing import Dict, Any, List, Optional, Tuple
 import pandas as pd
 import google.generativeai as genai
@@ -51,59 +53,58 @@ def _generate_step_summary(tool_name: str, args: Dict[str, Any], result_obj: Dic
     elif tool_name == "filter_dataset":
         col = res.get("column", "")
         op = res.get("operator", "")
-        val = res.get("comparison_value", "")
-        matched = res.get("matching_count", 0)
-        return f"Filtered '{col}' {op} {val} (Matched {matched} records)."
+        val = res.get("value")
+        rem = res.get("remaining_rows", 0)
+        return f"Filtered '{col}' {op} {val} -> {rem} matching records."
 
     elif tool_name == "sort_dataset":
-        col = res.get("column", "")
-        desc = "descending" if res.get("descending") else "ascending"
-        return f"Sorted records by '{col}' ({desc}, returned {res.get('returned_count', 0)} rows)."
+        col = res.get("by_column", "")
+        asc = res.get("ascending", True)
+        direction = "ascending" if asc else "descending"
+        return f"Sorted dataset by '{col}' ({direction})."
 
     elif tool_name == "get_top_bottom_records":
         col = res.get("column", "")
-        order = res.get("order", "top")
-        cnt = res.get("count", 0)
-        return f"Retrieved {order} {cnt} records ranked by '{col}'."
+        mode = res.get("mode", "top")
+        n = res.get("n", 5)
+        return f"Retrieved {mode} {n} records sorted by '{col}'."
 
     elif tool_name == "correlation_analysis":
-        cols = res.get("columns_analyzed", [])
-        return f"Computed Pearson correlation matrix across {len(cols)} columns: {', '.join(cols)}."
+        c1 = res.get("column1", "")
+        c2 = res.get("column2", "")
+        corr = res.get("pearson_correlation")
+        return f"Correlation between '{c1}' and '{c2}': {corr}."
 
     elif tool_name == "generate_chart":
         ctype = res.get("chart_type", "bar")
         lbl = res.get("label_column", "")
         val = res.get("value_column", "")
-        pts = res.get("data_points", 0)
-        return f"Generated {ctype} visualization for '{val}' by '{lbl}' ({pts} data points)."
+        pts = res.get("points_count", 0)
+        return f"Prepared {ctype} chart mapping '{lbl}' -> '{val}' ({pts} data points)."
 
     return f"Executed {tool_name} successfully."
 
 
 class DataAgent:
-    """Intelligent Data Agent powered by genuine Gemini Tool / Function Calling."""
+    """Intelligent Data Agent supporting Gemini Tool Calling and Local Ollama."""
 
-    def __init__(self, client: Any, tool_registry: ToolRegistry = registry, model_name: str = "gemini-3.6-flash"):
+    def __init__(self, client: Any = None, tool_registry: ToolRegistry = registry, model_name: str = "gemini-3.6-flash", provider: str = "gemini"):
         self.client = client
         self.registry = tool_registry
         self.model_name = model_name
+        self.provider = provider  # "gemini" or "ollama"
 
     def run(self, query: str, df: pd.DataFrame, max_iterations: int = MAX_AGENT_ITERATIONS) -> Dict[str, Any]:
-        """
-        Executes the agent tool-calling loop:
-        1. Formulates system instruction with dataset schema.
-        2. Configures Gemini GenerativeModel with registered tool declarations.
-        3. Loops while Gemini requests function calls (up to max_iterations).
-        4. Validates and executes tool calls via the central registry.
-        5. Sends structured results back to Gemini.
-        6. Captures full execution trace and returns final answer + chart data.
-        """
-        # Step 0: Extract quick schema context for the prompt
+        if self.provider == "ollama":
+            return self._run_ollama(query, df, max_iterations)
+        return self._run_gemini(query, df, max_iterations)
+
+    def _get_system_instruction(self, df: pd.DataFrame) -> str:
         columns = list(df.columns)
         dtypes_str = ", ".join([f"{c} ({t})" for c, t in df.dtypes.items()])
         sample_rows = df.head(2).to_dict(orient="records")
 
-        system_instruction = f"""You are OpsAnalyst, an expert AI Data Science and Business Intelligence Agent.
+        return f"""You are OpsAnalyst, an expert AI Data Science and Business Intelligence Agent.
 You have access to a loaded dataset with {len(df)} rows.
 Columns: {columns}
 Data types: {dtypes_str}
@@ -116,7 +117,130 @@ Guidelines:
 4. When you have collected all required information to answer the user's question, synthesize a clear, executive, human-readable summary.
 5. If the user asks a general question (e.g. greeting or capabilities) that requires no data, answer directly without invoking tools."""
 
-        # Prepare Gemini tools
+    def _run_ollama(self, query: str, df: pd.DataFrame, max_iterations: int = MAX_AGENT_ITERATIONS) -> Dict[str, Any]:
+        """Executes agent loop using local Ollama model via OpenAI-compatible tool calling."""
+        system_instruction = self._get_system_instruction(df)
+        tools = self.registry.get_openai_tools()
+        ollama_url = "http://127.0.0.1:11434/v1/chat/completions"
+
+        messages: List[Dict[str, Any]] = [
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": query}
+        ]
+
+        execution_trace: List[Dict[str, Any]] = []
+        chart_data: Optional[List[Dict[str, Any]]] = None
+        seen_calls: List[Tuple[str, str]] = []
+        final_answer = ""
+        iterations = 0
+
+        for it in range(max_iterations):
+            iterations += 1
+            payload = {
+                "model": self.model_name or "llama3.2",
+                "messages": messages,
+                "tools": tools,
+                "stream": False,
+                "temperature": 0.0
+            }
+
+            try:
+                req = urllib.request.Request(
+                    ollama_url,
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST"
+                )
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    resp_data = json.loads(resp.read().decode("utf-8"))
+            except Exception as e:
+                logger.error(f"Ollama request error: {str(e)}")
+                return {
+                    "answer": f"Error connecting to local Ollama server at http://127.0.0.1:11434: {str(e)}. Make sure Ollama is running.",
+                    "execution_trace": execution_trace,
+                    "chart_data": chart_data,
+                    "iterations": iterations
+                }
+
+            choices = resp_data.get("choices", [])
+            if not choices:
+                break
+
+            msg = choices[0].get("message", {})
+            messages.append(msg)
+
+            tool_calls = msg.get("tool_calls", [])
+            if not tool_calls:
+                final_answer = msg.get("content", "").strip()
+                break
+
+            for tc in tool_calls:
+                func = tc.get("function", {})
+                tool_name = func.get("name", "")
+                raw_args = func.get("arguments", "{}")
+                if isinstance(raw_args, str):
+                    try:
+                        tool_args = json.loads(raw_args)
+                    except:
+                        tool_args = {}
+                else:
+                    tool_args = raw_args or {}
+
+                call_sig = (tool_name, json.dumps(tool_args, sort_keys=True))
+                if seen_calls.count(call_sig) >= 2:
+                    tool_result = {
+                        "status": "error",
+                        "tool": tool_name,
+                        "error": "Repeated call detected. Synthesize final answer."
+                    }
+                    duration_ms = 0.0
+                else:
+                    seen_calls.append(call_sig)
+                    start_time = time.time()
+                    tool_result = self.registry.execute(tool_name=tool_name, args=tool_args, df=df)
+                    duration_ms = round((time.time() - start_time) * 1000, 2)
+
+                if tool_result.get("status") == "success":
+                    res_body = tool_result.get("result", {})
+                    if "chart_data" in res_body and res_body["chart_data"]:
+                        chart_data = res_body["chart_data"]
+
+                summary = _generate_step_summary(tool_name, tool_args, tool_result)
+                execution_trace.append({
+                    "step": len(execution_trace) + 1,
+                    "tool": tool_name,
+                    "arguments": tool_args,
+                    "status": tool_result.get("status", "error"),
+                    "summary": summary,
+                    "result": tool_result.get("result") if tool_result.get("status") == "success" else {"error": tool_result.get("error")},
+                    "duration_ms": duration_ms
+                })
+
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc.get("id", f"call_{len(execution_trace)}"),
+                    "name": tool_name,
+                    "content": json.dumps(tool_result)
+                })
+
+        if not final_answer:
+            if execution_trace:
+                summaries = [f"- {t['summary']}" for t in execution_trace]
+                final_answer = f"Completed {len(execution_trace)} local analysis step(s):\n" + "\n".join(summaries)
+            else:
+                final_answer = "Analysis completed. No additional data or operations were required."
+
+        return {
+            "answer": final_answer,
+            "execution_trace": execution_trace,
+            "chart_data": chart_data,
+            "iterations": iterations
+        }
+
+    def _run_gemini(self, query: str, df: pd.DataFrame, max_iterations: int = MAX_AGENT_ITERATIONS) -> Dict[str, Any]:
+        """Executes the agent tool-calling loop using Google Gemini."""
+        system_instruction = self._get_system_instruction(df)
+
         declarations = self.registry.get_gemini_declarations()
         tool_declarations = [genai.protos.FunctionDeclaration(**d) for d in declarations]
         gemini_tools = [genai.protos.Tool(function_declarations=tool_declarations)]
@@ -131,38 +255,34 @@ Guidelines:
 
         execution_trace: List[Dict[str, Any]] = []
         chart_data: Optional[List[Dict[str, Any]]] = None
-        seen_calls: List[Tuple[str, str]] = []  # For loop detection
+        seen_calls: List[Tuple[str, str]] = []
         final_answer = ""
         iterations = 0
 
-        # Initial message
         response = chat.send_message(query)
 
-        while iterations < max_iterations:
+        for it in range(max_iterations):
             iterations += 1
-            
-            # Check for candidate and function calls
-            if not response.candidates or not response.candidates[0].content.parts:
+            if not response.candidates:
                 break
 
-            parts = response.candidates[0].content.parts
+            candidate = response.candidates[0]
+            parts = candidate.content.parts if candidate.content else []
+
             function_calls = [p.function_call for p in parts if p.function_call and p.function_call.name]
 
-            # If no function calls, Gemini returned the final response text
             if not function_calls:
                 text_parts = [p.text for p in parts if p.text]
                 if text_parts:
                     final_answer = "".join(text_parts).strip()
                 break
 
-            # Execute all function calls requested in this turn
             function_response_parts: List[protos.Part] = []
             
             for fc in function_calls:
                 tool_name = fc.name
                 tool_args = _clean_proto_args(fc.args)
 
-                # Loop detection: detect repeated identical calls
                 call_sig = (tool_name, json.dumps(tool_args, sort_keys=True))
                 if seen_calls.count(call_sig) >= 2:
                     logger.warning(f"Loop detected on tool {tool_name} with args {tool_args}")
@@ -171,19 +291,18 @@ Guidelines:
                         "tool": tool_name,
                         "error": f"Tool '{tool_name}' was called repeatedly with identical parameters. Please synthesize your final answer with the available data."
                     }
+                    duration_ms = 0.0
                 else:
                     seen_calls.append(call_sig)
                     start_time = time.time()
                     tool_result = self.registry.execute(tool_name=tool_name, args=tool_args, df=df)
                     duration_ms = round((time.time() - start_time) * 1000, 2)
 
-                # Capture chart_data if produced
                 if tool_result.get("status") == "success":
                     res_body = tool_result.get("result", {})
                     if "chart_data" in res_body and res_body["chart_data"]:
                         chart_data = res_body["chart_data"]
 
-                # Log trace step
                 summary = _generate_step_summary(tool_name, tool_args, tool_result)
                 execution_trace.append({
                     "step": len(execution_trace) + 1,
@@ -192,10 +311,9 @@ Guidelines:
                     "status": tool_result.get("status", "error"),
                     "summary": summary,
                     "result": tool_result.get("result") if tool_result.get("status") == "success" else {"error": tool_result.get("error")},
-                    "duration_ms": duration_ms if "duration_ms" in locals() else 0.0
+                    "duration_ms": duration_ms
                 })
 
-                # Build Gemini function response part
                 fr_part = protos.Part(
                     function_response=protos.FunctionResponse(
                         name=tool_name,
@@ -204,7 +322,6 @@ Guidelines:
                 )
                 function_response_parts.append(fr_part)
 
-            # Send function responses back to Gemini
             try:
                 response = chat.send_message(function_response_parts)
             except Exception as e:
@@ -212,7 +329,6 @@ Guidelines:
                 final_answer = f"I executed the analysis tools, but encountered a communication error with the LLM: {str(e)}"
                 break
 
-        # If max iterations reached without final text, generate fallback summary
         if not final_answer:
             if execution_trace:
                 summaries = [f"- {t['summary']}" for t in execution_trace]

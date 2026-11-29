@@ -75,6 +75,7 @@ const STARTER_PROMPTS = [
 function App() {
   const [dataset, setDataset] = useState<DatasetInfo>({ status: "empty" });
   const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem("gemini_api_key") || "");
+  const [provider, setProvider] = useState<"ollama" | "gemini">(() => (localStorage.getItem("ai_provider") as any) || "ollama");
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [showAboutDev, setShowAboutDev] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -171,7 +172,12 @@ function App() {
       const res = await fetch(`${BACKEND_URL}/query`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ query: userMessage, api_key: apiKey }),
+        body: JSON.stringify({ 
+          query: userMessage, 
+          api_key: apiKey,
+          provider: provider,
+          model: provider === "ollama" ? "llama3.2" : "gemini-3.6-flash"
+        }),
       });
 
       if (res.ok) {
@@ -235,6 +241,31 @@ function App() {
         </div>
         
         <div className="header-actions">
+          {/* Engine Selector */}
+          <div className="engine-toggle-group">
+            <button 
+              className={`engine-toggle-btn ${provider === "ollama" ? "active" : ""}`}
+              onClick={() => {
+                setProvider("ollama");
+                localStorage.setItem("ai_provider", "ollama");
+              }}
+              title="Run 100% locally with Ollama (unlimited, no rate limits)"
+            >
+              <Sparkles size={13} />
+              Local (Ollama)
+            </button>
+            <button 
+              className={`engine-toggle-btn ${provider === "gemini" ? "active" : ""}`}
+              onClick={() => {
+                setProvider("gemini");
+                localStorage.setItem("ai_provider", "gemini");
+              }}
+              title="Run with Cloud Google Gemini 3.6"
+            >
+              Cloud (Gemini)
+            </button>
+          </div>
+
           <button 
             className="btn-secondary about-dev-btn"
             onClick={() => setShowAboutDev(true)}
@@ -244,13 +275,15 @@ function App() {
             About Developer
           </button>
 
-          <button 
-            className={`btn-secondary api-key-btn ${apiKey ? "key-saved" : ""}`}
-            onClick={() => setShowKeyInput(!showKeyInput)}
-          >
-            <Key size={16} />
-            {apiKey ? "API Key Configured" : "Configure API Key"}
-          </button>
+          {provider === "gemini" && (
+            <button 
+              className={`btn-secondary api-key-btn ${apiKey ? "key-saved" : ""}`}
+              onClick={() => setShowKeyInput(!showKeyInput)}
+            >
+              <Key size={16} />
+              {apiKey ? "API Key Configured" : "Configure API Key"}
+            </button>
+          )}
           
           <a 
             href="https://github.com/AbhinavRayala7/sales-analyst" 
@@ -299,10 +332,13 @@ function App() {
         <div className="metric-card glass-panel">
           <div className="metric-top">
             <span>AI Reasoning Engine</span>
-            <span className="metric-pill pill-purple"><Sparkles size={12} style={{ display: 'inline', marginRight: 3 }} />Gemini</span>
+            <span className={`metric-pill ${provider === "ollama" ? "pill-green" : "pill-purple"}`}>
+              <Sparkles size={12} style={{ display: 'inline', marginRight: 3 }} />
+              {provider === "ollama" ? "Unlimited Local" : "Cloud"}
+            </span>
           </div>
-          <div className="metric-val">gemini-3.6</div>
-          <div className="metric-sub">Multi-turn tool execution loop</div>
+          <div className="metric-val">{provider === "ollama" ? "llama3.2" : "gemini-3.6"}</div>
+          <div className="metric-sub">{provider === "ollama" ? "Local Ollama · 0 Rate Limits" : "Google Cloud AI API"}</div>
         </div>
       </section>
 

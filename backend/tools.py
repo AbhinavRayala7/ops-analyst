@@ -58,6 +58,20 @@ class ToolRegistry:
             })
         return declarations
 
+    def get_openai_tools(self) -> List[dict]:
+        """Returns schemas formatted for OpenAI / Ollama tool-calling API."""
+        tools = []
+        for name, spec in self._schemas.items():
+            tools.append({
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "description": spec["description"],
+                    "parameters": spec["parameters"]
+                }
+            })
+        return tools
+
     def execute(self, tool_name: str, args: Dict[str, Any], df: pd.DataFrame) -> Dict[str, Any]:
         """Validates arguments, executes the tool against the DataFrame, and returns safe structured output."""
         if tool_name not in self._tools:
