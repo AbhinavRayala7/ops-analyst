@@ -278,21 +278,21 @@ class ToolRegistry:
         # 8. generate_chart
         self.register(
             name="generate_chart",
-            description="Generate structured chart data for frontend visualization (Bar, Line, Area charts). Aggregates data and formats it with labels and values.",
+            description="Generate structured chart data for frontend visualization (Bar, Line, Area, or Pie charts). Aggregates data and formats it with labels and values.",
             parameters={
                 "type": "OBJECT",
                 "properties": {
                     "label_column": {
                         "type": "STRING",
-                        "description": "Column to use for X-axis / category labels (e.g. 'region', 'month', 'category')."
+                        "description": "Column to use for category labels or slices (e.g. 'product_line', 'city', 'payment')."
                     },
                     "value_column": {
                         "type": "STRING",
-                        "description": "Numeric column to aggregate for Y-axis values (e.g. 'revenue', 'units', 'profit')."
+                        "description": "Numeric column to aggregate for values (e.g. 'total', 'quantity', 'gross_income')."
                     },
                     "chart_type": {
                         "type": "STRING",
-                        "description": "Recommended chart visualization type: 'bar', 'line', or 'area'."
+                        "description": "Recommended chart visualization type: 'bar', 'line', 'area', or 'pie'."
                     },
                     "operation": {
                         "type": "STRING",
@@ -625,7 +625,7 @@ def tool_generate_chart(
     val_col = _find_column(df, value_column)
     
     ctype = chart_type.strip().lower()
-    if ctype not in {"bar", "line", "area"}:
+    if ctype not in {"bar", "line", "area", "pie"}:
         ctype = "bar"
 
     op = operation.strip().lower()

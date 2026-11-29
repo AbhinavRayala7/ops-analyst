@@ -27,7 +27,11 @@ import {
   LineChart, 
   Line, 
   AreaChart, 
-  Area 
+  Area,
+  PieChart,
+  Pie,
+  Cell,
+  Legend
 } from "recharts";
 import "./App.css";
 
@@ -66,11 +70,13 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://127.0.0.1:8001";
 
 const STARTER_PROMPTS = [
   "Compare total revenue and gross income by product line",
+  "Show sales breakdown by payment method as a pie chart",
   "Rank branches by customer rating",
   "What is the average spending by customer type?",
-  "Show sales breakdown by payment method as a chart",
   "Find top 5 highest single-invoice transactions"
 ];
+
+const PIE_COLORS = ["#4F46E5", "#0284C7", "#10B981", "#F59E0B", "#EC4899", "#8B5CF6", "#14B8A6", "#F97316"];
 
 function App() {
   const [dataset, setDataset] = useState<DatasetInfo>({ status: "empty" });
@@ -90,7 +96,7 @@ function App() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [activeChartData, setActiveChartData] = useState<ChartDataPoint[] | null>(null);
-  const [activeChartType, setActiveChartType] = useState<"bar" | "line" | "area">("bar");
+  const [activeChartType, setActiveChartType] = useState<"bar" | "line" | "area" | "pie">("bar");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -628,19 +634,25 @@ function App() {
                     className={`chart-type-btn ${activeChartType === "bar" ? "active" : ""}`}
                     onClick={() => setActiveChartType("bar")}
                   >
-                    Bar Chart
+                    Bar
                   </button>
                   <button 
                     className={`chart-type-btn ${activeChartType === "line" ? "active" : ""}`}
                     onClick={() => setActiveChartType("line")}
                   >
-                    Line Chart
+                    Line
                   </button>
                   <button 
                     className={`chart-type-btn ${activeChartType === "area" ? "active" : ""}`}
                     onClick={() => setActiveChartType("area")}
                   >
-                    Area Chart
+                    Area
+                  </button>
+                  <button 
+                    className={`chart-type-btn ${activeChartType === "pie" ? "active" : ""}`}
+                    onClick={() => setActiveChartType("pie")}
+                  >
+                    Pie
                   </button>
                 </div>
 
@@ -662,7 +674,7 @@ function App() {
                         <Tooltip contentStyle={{ backgroundColor: "#FFFFFF", borderColor: "#E2E8F0", borderRadius: 8, boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)" }} />
                         <Line type="monotone" dataKey="value" stroke="#0284C7" strokeWidth={3} activeDot={{ r: 6 }} />
                       </LineChart>
-                    ) : (
+                    ) : activeChartType === "area" ? (
                       <AreaChart data={activeChartData}>
                         <defs>
                           <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
@@ -676,6 +688,27 @@ function App() {
                         <Tooltip contentStyle={{ backgroundColor: "#FFFFFF", borderColor: "#E2E8F0", borderRadius: 8, boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)" }} />
                         <Area type="monotone" dataKey="value" stroke="#4F46E5" strokeWidth={2.5} fillOpacity={1} fill="url(#colorVal)" />
                       </AreaChart>
+                    ) : (
+                      <PieChart>
+                        <Tooltip contentStyle={{ backgroundColor: "#FFFFFF", borderColor: "#E2E8F0", borderRadius: 8, boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)" }} />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Pie
+                          data={activeChartData}
+                          dataKey="value"
+                          nameKey="label"
+                          cx="50%"
+                          cy="50%"
+                          outerRadius={85}
+                          innerRadius={40}
+                          paddingAngle={3}
+                          label={({ name, percent }) => `${name ? String(name).slice(0, 10) : ''} (${((percent || 0) * 100).toFixed(0)}%)`}
+                          labelLine={false}
+                        >
+                          {activeChartData.map((_, index) => (
+                            <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                          ))}
+                        </Pie>
+                      </PieChart>
                     )}
                   </ResponsiveContainer>
                 </div>
